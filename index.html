@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Unbeatable Tic-Tac-Toe</title>
+<style>
+:root{
+  --bg:#e8eef2; --ink:#16303f; --line:#16303f; --x:#c8372d; --o:#1d5f8a; --muted:#5b7482; --cell:#f6f9fb; --win:#ffe9a8;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#0f1c24; --ink:#e3edf2; --line:#8fb0c2; --x:#ff7a6b; --o:#6cb6e6; --muted:#8aa3b1; --cell:#162833; --win:#4a3f14;}
+}
+:root[data-theme="dark"]{--bg:#0f1c24; --ink:#e3edf2; --line:#8fb0c2; --x:#ff7a6b; --o:#6cb6e6; --muted:#8aa3b1; --cell:#162833; --win:#4a3f14;}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Gill Sans",system-ui,sans-serif;display:flex;justify-content:center;padding:clamp(16px,4vh,36px) 16px}
+main{width:100%;max-width:620px}
+h1{font-size:clamp(1.7rem,5vw,2.4rem);margin:0 0 4px;letter-spacing:-.02em}
+.sub{margin:0 0 20px;color:var(--muted);line-height:1.5}
+#status{min-height:1.6em;font-size:1.15rem;font-weight:700;margin-bottom:12px}
+#board{display:grid;width:min(100%,560px);margin-inline:auto;grid-template-columns:repeat(3,1fr);gap:clamp(5px,1.2vw,9px);background:var(--line);padding:clamp(5px,1.2vw,9px);border-radius:clamp(10px,2.5vw,18px)}
+.cell{aspect-ratio:1;background:var(--cell);border:0;border-radius:clamp(5px,1.2vw,10px);font:700 clamp(3rem,15vw,6.5rem)/1 "Trebuchet MS",sans-serif;cursor:pointer;color:var(--ink)}
+.cell:hover:not(:disabled){background:color-mix(in srgb,var(--cell) 80%,var(--line))}
+.cell:focus-visible,button.btn:focus-visible{outline:3px solid var(--o);outline-offset:2px}
+.cell:disabled{cursor:default}
+.cell.X{color:var(--x)} .cell.O{color:var(--o)}
+.cell.win{background:var(--win)}
+.controls{display:flex;gap:8px;margin:16px 0;flex-wrap:wrap}
+.btn{font:inherit;font-weight:700;padding:10px 14px;border-radius:8px;border:2px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.score{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.score div{border:2px solid var(--line);border-radius:8px;padding:8px}
+.score b{display:block;font-size:1.6rem}
+.score span{color:var(--muted);font-size:.9rem}
+#trigsel{display:none}
+#trigsel.show{display:inline-block}
+#chooser{position:fixed;inset:0;background:rgba(10,20,28,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+#chooser.open{display:flex}
+.dialog{background:var(--bg);color:var(--ink);border:3px solid var(--line);border-radius:14px;padding:24px;max-width:360px;width:100%;text-align:center}
+.dialog h2{margin:0 0 6px;font-size:1.4rem}
+.dialog p{margin:0 0 18px;color:var(--muted)}
+.dialog .btn{display:block;width:100%;margin-top:10px;font-size:1.05rem;padding:14px}
+@media(max-width:480px){body{padding-inline:12px}#board{width:min(100%,420px)}}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#16303f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-192.svg">
+</head>
+<body>
+<main>
+  <h1><span data-trig="title">Unbeatable</span> Tic-Tac-Toe</h1>
+  <p class="sub">The <span data-trig="subtitle">computer</span> checks every possible game. The best you can do is a draw.</p>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="board" role="grid" aria-label="Tic-tac-toe board"></div>
+  <div class="controls">
+    <button class="btn" id="reset">New game</button>
+    <select class="btn" id="trigsel" hidden aria-label="Bonus trigger"></select>
+  </div>
+  <div id="chooser" role="dialog" aria-modal="true" aria-labelledby="ctitle">
+    <div class="dialog">
+      <h2 id="ctitle">Who goes first?</h2>
+      <p>You play X. The computer plays O.</p>
+      <button class="btn" id="first">I go first</button>
+      <button class="btn" id="second">Computer goes first</button>
+    </div>
+  </div>
+  <div class="score">
+    <div><b id="sy">0</b><span data-trig="you">You</span></div>
+    <div><b id="sd">0</b><span data-trig="draws">Draws</span></div>
+    <div><b id="sc">0</b><span data-trig="computer">Computer</span></div>
+  </div>
+</main>
+<script>
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const boardEl=document.getElementById('board'), statusEl=document.getElementById('status');
+let b, over, humanFirst=true, score={y:0,d:0,c:0};
+const HUMAN='X', CPU='O';
+
+function winner(s){
+  for(const l of LINES){ if(s[l[0]]&&s[l[0]]===s[l[1]]&&s[l[0]]===s[l[2]]) return {p:s[l[0]],l}; }
+  return null;
+}
+function minimax(s,turn,depth){
+  const w=winner(s);
+  if(w) return w.p===CPU?10-depth:depth-10;
+  if(s.every(Boolean)) return 0;
+  let best=turn===CPU?-Infinity:Infinity;
+  for(let i=0;i<9;i++){
+    if(s[i]) continue;
+    s[i]=turn;
+    const v=minimax(s,turn===CPU?HUMAN:CPU,depth+1);
+    s[i]=null;
+    best=turn===CPU?Math.max(best,v):Math.min(best,v);
+  }
+  return best;
+}
+function cpuMove(){
+  let bestV=-Infinity, moves=[];
+  for(let i=0;i<9;i++){
+    if(b[i]) continue;
+    b[i]=CPU; const v=minimax(b,HUMAN,1); b[i]=null;
+    if(v>bestV){bestV=v;moves=[i];} else if(v===bestV) moves.push(i);
+  }
+  const m=moves[Math.floor(Math.random()*moves.length)];
+  b[m]=CPU;
+}
+function render(){
+  const w=winner(b);
+  boardEl.innerHTML='';
+  b.forEach((v,i)=>{
+    const c=document.createElement('button');
+    c.className='cell'+(v?' '+v:'')+(w&&w.l.includes(i)?' win':'');
+    c.textContent=v||'';
+    c.disabled=over||!!v;
+    c.setAttribute('aria-label','Cell '+(i+1)+(v?', '+v:', empty'));
+    c.addEventListener('click',()=>play(i));
+    boardEl.appendChild(c);
+  });
+}
+function finish(){
+  const w=winner(b);
+  if(w){ over=true; if(w.p===HUMAN){score.y++;statusEl.textContent='You won.';} else {score.c++;statusEl.textContent='Computer wins.';} }
+  else if(b.every(Boolean)){ over=true; score.d++; statusEl.textContent='Draw. That is the best result possible.'; }
+  document.getElementById('sy').textContent=score.y;
+  document.getElementById('sd').textContent=score.d;
+  document.getElementById('sc').textContent=score.c;
+  return over;
+}
+function play(i){
+  if(over||b[i]) return;
+  b[i]=HUMAN;
+  let ended=finish();
+  if(!ended && bonus){ bonus=false; statusEl.textContent='Your turn (X).'; }
+  else if(!ended){ cpuMove(); ended=finish(); if(!ended) statusEl.textContent='Your turn (X).'; }
+  render();
+  if(ended) setTimeout(()=>openChooser(true),500);
+}
+function newGame(){
+  b=Array(9).fill(null); over=false; bonus=false; usedBonus=false; activeTrig=pendingTrig; statusEl.textContent='Your turn (X).';
+  if(!humanFirst){ cpuMove(); }
+  render();
+}
+const chooser=document.getElementById('chooser');
+let bonus=false, usedBonus=false;
+let activeTrig='title', pendingTrig='title';
+const TRIGS={title:'Title word "Unbeatable"',subtitle:'Description word "computer"',you:'Scoreboard "You"',draws:'Scoreboard "Draws"',computer:'Scoreboard "Computer"'};
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-trig]');
+  if(!t||t.dataset.trig!==activeTrig) return;
+  if(over||usedBonus||chooser.classList.contains('open')) return;
+  bonus=true; usedBonus=true;
+  statusEl.textContent='Your turn (X). Bonus move ready.';
+});
+document.getElementById('sd').addEventListener('dblclick',()=>{
+  const sel=document.getElementById('trigsel');
+  if(sel.options.length) sel.classList.toggle('show');
+});
+function localSetup(){
+  const sel=document.getElementById('trigsel');
+  if(sel.options.length) return;
+  for(const k in TRIGS){const o=document.createElement('option');o.value=k;o.textContent='Trigger: '+TRIGS[k];sel.appendChild(o);}
+  sel.value=pendingTrig; sel.hidden=false;
+  sel.onchange=()=>{ pendingTrig=sel.value; };
+}
+(async()=>{
+  try{
+    if(typeof claude==='undefined'){ localSetup(); return; }
+    const db=await claude.use('db'); if(!db){ localSetup(); return; }
+    const user=await claude.use('user');
+    const ref=db.doc('settings/trigger');
+    const sel=document.getElementById('trigsel');
+    if(user && await user.isOwner()){
+      for(const k in TRIGS){const o=document.createElement('option');o.value=k;o.textContent='Trigger: '+TRIGS[k];sel.appendChild(o);}
+      sel.hidden=false;
+      sel.onchange=()=>{ pendingTrig=sel.value; ref.set({trigger:sel.value}).catch(()=>{}); };
+    }
+    ref.onSnapshot(s=>{
+      const d=s.exists?s.data():null;
+      if(d&&TRIGS[d.trigger]){ pendingTrig=d.trigger; sel.value=d.trigger; }
+    },()=>{});
+  }catch(e){ localSetup(); }
+})();
+function openChooser(afterGame){
+  if(chooser.classList.contains('open')) return;
+  document.getElementById('ctitle').textContent=afterGame?statusEl.textContent+' Next game: who goes first?':'Who goes first?';
+  chooser.classList.add('open');
+  document.getElementById('first').focus();
+}
+function setFirst(h){
+  humanFirst=h;
+  chooser.classList.remove('open');
+  newGame();
+}
+document.getElementById('first').onclick=()=>setFirst(true);
+document.getElementById('second').onclick=()=>setFirst(false);
+document.getElementById('reset').onclick=()=>openChooser(false);
+b=Array(9).fill(null); over=true; statusEl.textContent=''; render();
+openChooser(false);
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
